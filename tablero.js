@@ -43,14 +43,16 @@ async function start() {
 
   login.addEventListener('submit', async event => {
     event.preventDefault();
-    const username = login.elements.username.value.trim().toLowerCase();
-    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(username)) {
-      status('Ingresa un nombre de usuario válido.', true);
+    const identifier = login.elements.username.value.trim().toLowerCase();
+    const match = /^([a-z0-9][a-z0-9._-]{0,63})(?:@([a-z0-9.-]+))?$/.exec(identifier);
+    const username = match?.[1];
+    const email = username && (Object.hasOwn(loginAliases, username) ? loginAliases[username] : username + '@' + loginDomain);
+    if (!email || (match[2] && identifier !== email)) {
+      status('Ingresa tu usuario o el correo registrado en EMHA.', true);
       return;
     }
     submit.disabled = true;
     try {
-      const email = Object.hasOwn(loginAliases, username) ? loginAliases[username] : username + '@' + loginDomain;
       await signInWithEmailAndPassword(auth, email, login.elements.password.value);
     } catch (error) {
       status(error.code === 'auth/too-many-requests' ? 'Demasiados intentos. Intenta más tarde.' :
