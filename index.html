@@ -12,7 +12,13 @@
     <label for="login-password">Contraseña</label>
     <div class="password-field">
       <input id="login-password" type="password" name="password" autocomplete="current-password" required>
-      <button id="toggle-password" type="button" aria-controls="login-password">Mostrar contraseña</button>
+      <button id="toggle-password" type="button" aria-controls="login-password" aria-label="Mostrar contraseña" title="Mostrar contraseña">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/>
+          <circle cx="12" cy="12" r="2.5"/>
+          <path class="password-slash" d="M3 3l18 18"/>
+        </svg>
+      </button>
     </div>
     <button type="submit" disabled>Ingresar</button>
   </form>
@@ -33,7 +39,9 @@
   const togglePassword = document.getElementById('toggle-password');
   function showPassword(visible) {
     password.type = visible ? 'text' : 'password';
-    togglePassword.textContent = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+    const label = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+    togglePassword.setAttribute('aria-label', label);
+    togglePassword.title = label;
   }
   togglePassword.addEventListener('click', () => showPassword(password.type === 'password'));
   document.getElementById('login').addEventListener('submit', () => showPassword(false));

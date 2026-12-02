@@ -5,9 +5,13 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;bo
 h1{font-size:clamp(1.4rem,5vw,2rem);color:#0d315f}
 .panel,article{background:#fff;border:1px solid #d8e4f1;border-radius:12px;padding:18px;margin:12px 0}
 #login{max-width:420px}
-.password-field{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.password-field input{flex:1 1 140px;min-width:0}
-.password-field button{background:#e8f2ff;color:#0d315f}
+.password-field{position:relative;margin-bottom:12px}
+.password-field input{padding-right:48px}
+.password-field button{position:absolute;right:2px;top:2px;bottom:2px;display:grid;place-items:center;width:42px;padding:0;background:transparent;color:#0d315f}
+.password-field button:hover{background:#e8f2ff}
+.password-field svg{width:21px;height:21px}
+.password-slash{display:none}
+.password-field input[type="text"] + button .password-slash{display:block}
 label{display:block;margin:8px 0}
 input,select,textarea{display:block;width:100%;padding:8px;border:1px solid #7b93af;border-radius:6px;font:inherit}
 textarea{min-height:75px;resize:vertical}
