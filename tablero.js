@@ -2,7 +2,7 @@ import { firebaseConfig, loginAliases, loginDomain } from './firebase-config.js'
 
 const $ = id => document.getElementById(id);
 const login = $('login');
-const submit = login.querySelector('button');
+const submit = login.querySelector('button[type="submit"]');
 const create = $('create');
 const logout = $('logout');
 const statuses = { pendiente: 'Pendiente', en_curso: 'En curso', finalizado: 'Finalizado' };
