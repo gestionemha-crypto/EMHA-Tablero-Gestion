@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EMHA | Turnos y sorteo de alcotest</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f7;color:#162e43;font:16px system-ui,sans-serif}header{padding:30px max(20px,calc((100% - 900px)/2));background:#142c44;color:white;border-bottom:4px solid #12aaa6}header b{color:#99e1dc;letter-spacing:.12em}h1{margin:8px 0 0;font-size:clamp(25px,5vw,38px)}main{max-width:940px;margin:auto;padding:20px}section{background:white;border:1px solid #d4e0eb;border-radius:12px;padding:20px;margin-bottom:14px}h2{margin:0 0 14px;font-size:21px}p{margin:10px 0;line-height:1.5}label{display:grid;gap:6px;font-weight:650}input,select,button{font:inherit;min-height:42px;border:1px solid #9ab0c2;border-radius:8px;padding:8px 12px;max-width:100%;min-width:0}button{border:0;background:#087474;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}.secondary{background:#e4edf5;color:#153950}.controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px}.muted{color:#415b70}.error{color:#9b2424}.table{overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse}td,th{text-align:left;border-bottom:1px solid #dce5ee;padding:8px}th{background:#edf3f8}[hidden]{display:none!important}@media print{header{background:white;color:black;padding:0}header b{color:black}body{background:white}main{padding:0}section{border:0;padding:0}.no-print,#monthly,#lottery,#output{display:none!important}}
+</style>
+<header><b>EMHA</b><h1>Turnos y sorteo de alcotest</h1></header>
+<main>
+<section id="monthly">
+<h2>Planilla mensual de turnos</h2>
+<p id="active" class="muted"></p>
+<div class="controls">
+<label>Libro Excel de turnos (.xlsx)<input id="file" type="file" accept=".xlsx"></label>
+<label id="sheetLabel" hidden>Mes u hoja de turnos<select id="sheet"><option value="">Seleccionar mes</option></select></label>
+</div>
+<form id="load" class="controls" hidden>
+<label>Mes y año de la hoja<input id="month" type="month" required></label>
+<button>Activar mes</button>
+</form>
+<p id="status" role="status" class="muted">Carga un libro con una hoja por mes.</p>
+</section>
+<section id="daily" hidden>
+<h2>Trabajadores programados en faena</h2>
+<div class="controls no-print">
+<label>Fecha del listado<input id="date" type="date" required></label>
+<button id="print" type="button" class="secondary">Imprimir listado</button>
+</div>
+<p id="summary" role="status"></p>
+<div class="table"><table><thead><tr><th>N.º</th><th>Trabajador</th><th>Cargo</th><th>Marca</th></tr></thead><tbody id="workers"></tbody></table></div>
+</section>
+<section id="lottery" hidden>
+<h2>Sorteo de alcotest</h2>
+<form id="draw" class="controls">
+<label>Cantidad a seleccionar<input id="count" type="number" min="1" step="1" value="1" required></label>
+<button id="run">Realizar sorteo</button>
+</form>
+</section>
+<section id="output" hidden>
+<h2>Trabajadores seleccionados</h2>
+<p id="resultSummary" role="status"></p>
+<button id="download" class="secondary">Descargar resultado para Excel (.csv)</button>
+<div class="table"><table><thead><tr><th>N.º</th><th>Trabajador</th><th>Cargo</th><th>Marca</th></tr></thead><tbody id="winners"></tbody></table></div>
+</section>
+</main>
+<script>
+'use strict';
+async function openZip(input) {
+  const bytes = new Uint8Array(await input.arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  const u16 = offset => view.getUint16(offset, true);
+  const u32 = offset => view.getUint32(offset, true);
+  let end = bytes.length - 22;
+  while (end >= Math.max(0, bytes.length - 65557)) {
+    if (u32(end) === 0x06054b50 && end + 22 + u16(end + 20) === bytes.length) break;
+    end--;
+  }
+  if (end < Math.max(0, bytes.length - 65557)) throw Error('Selecciona un archivo Excel .xlsx válido y sin contraseña.');
+  const entries = new Map();
+  const decoder = new TextDecoder();
+  let offset = u32(end + 16);
+  for (let i = 0; i < u16(end + 10); i++) {
+    if (u32(offset) !== 0x02014b50) throw Error('La planilla está dañada.');
+    const length = u16(offset + 28);
+    entries.set(decoder.decode(bytes.subarray(offset + 46, offset + 46 + length)), {
+      method: u16(offset + 10), size: u32(offset + 20), local: u32(offset + 42)
+    });
+    offset += 46 + length + u16(offset + 30) + u16(offset + 32);
+  }
+  return async path => {
+    const entry = entries.get(path);
+    if (!entry) throw Error('Falta un componente de la planilla.');
+    const start = entry.local + 30 + u16(entry.local + 26) + u16(entry.local + 28);
+    const data = bytes.subarray(start, start + entry.size);
+    if (entry.method !== 0 && entry.method !== 8) throw Error('La compresión de esta planilla no es compatible.');
+    const xml = entry.method === 0 ? decoder.decode(data) : await new Response(
+      new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+    ).text();
+    const document = new DOMParser().parseFromString(xml, 'application/xml');
+    if (document.getElementsByTagName('parsererror').length) throw Error('Hay datos dañados en la planilla.');
+    return document;
+  };
+}
+const nodes = (root, tag) => [...root.getElementsByTagNameNS('*', tag)];
+const cellText = node => nodes(node, 't').filter(t => t.parentElement.localName !== 'rPh').map(t => t.textContent).join('');
+async function openWorkbook(input) {
+  const read = await openZip(input);
+  const [workbook, relationships] = await Promise.all([read('xl/workbook.xml'), read('xl/_rels/workbook.xml.rels')]);
+  const relations = new Map(nodes(relationships, 'Relationship').map(r => [r.getAttribute('Id'), r]));
+  const pathOf = relation => {
+    if (!relation || relation.getAttribute('TargetMode') === 'External') throw Error('La hoja no está disponible.');
+    return decodeURIComponent(new URL(relation.getAttribute('Target'), 'https://excel.invalid/xl/workbook.xml').pathname.slice(1));
+  };
+  const stringsRelation = [...relations.values()].find(r => r.getAttribute('Type').endsWith('/sharedStrings'));
+  const strings = stringsRelation ? nodes(await read(pathOf(stringsRelation)), 'si').map(cellText) : [];
+  const sheets = nodes(workbook, 'sheet').map(s => {
+    const relation = [...s.attributes].find(a => a.localName === 'id' && a.namespaceURI);
+    return {name:s.getAttribute('name'), path:pathOf(relations.get(relation?.value))};
+  });
+  if (!sheets.length) throw Error('La planilla no tiene hojas disponibles.');
+  return {read, sheets, strings};
+}
+
+async function readRows(workbook, index) {
+  const xml = await workbook.read(workbook.sheets[index].path);
+  return nodes(xml, 'row').map(row => {
+    const values = [];
+    let column = 0;
+    for (const cell of nodes(row, 'c')) {
+      const letters = cell.getAttribute('r')?.match(/^[A-Z]+/)?.[0];
+      if (letters) column = [...letters].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+      const value = nodes(cell, 'v')[0]?.textContent ?? '';
+      const type = cell.getAttribute('t');
+      values[column++] = (type === 's' ? workbook.strings[Number(value)] ?? '' :
+        type === 'inlineStr' ? cellText(cell) : type === 'e' ? '' : value).trim();
+    }
+    return values;
+  }).filter(row => row.some(Boolean));
+}
+
+function randomIndex(size) {
+  const buffer = new Uint32Array(1);
+  const limit = 2 ** 32 - (2 ** 32 % size);
+  do { crypto.getRandomValues(buffer); } while (buffer[0] >= limit);
+  return buffer[0] % size;
+}
+function csvCell(value) {
+  let cell = String(value);
+  if (/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(cell) || /^0\d+$/.test(cell)) cell = "'" + cell;
+  return '"' + cell.replaceAll('"','""') + '"';
+}
+
+const months = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+const normalized = value => (value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase().replace(/\s+/g, ' ');
+const two = number => String(number).padStart(2, '0');
+const daysInMonth = period => {
+  const [year, month] = period.split('-').map(Number);
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+};
+
+function periodFrom(label) {
+  const text = normalized(label).replace(/[_./-]+/g, ' ');
+  const match = text.match(new RegExp('\\b(' + months.join('|') + ')\\s+(?:de\\s+)?(20\\d{2})\\b'));
+  if (match) return match[2] + '-' + two(months.indexOf(match[1]) + 1);
+  const numeric = text.match(/^\s*(20\d{2})\s+(0?[1-9]|1[0-2])\s*$/);
+  return numeric ? numeric[1] + '-' + two(Number(numeric[2])) : '';
+}
+
+function parseSchedule(rows) {
+  const names = /^(nombre(?:s)?(?: completo|(?: y)? apellido[s]?)?|trabajador|apellidos y nombres|apellido y nombre)$/;
+  const isDay = value => /^(?:0?[1-9]|[12]\d|3[01])$/.test(value ?? '');
+  const headerIndex = rows.findIndex(row => row.some(value => names.test(normalized(value))) &&
+    row.filter(isDay).length >= 28);
+  if (headerIndex < 0) return null;
+
+  const header = rows[headerIndex];
+  const nameColumn = header.findIndex(value => names.test(normalized(value)));
+  const roleColumn = header.findIndex(value => /^(cargo|puesto|funcion)$/.test(normalized(value)));
+  const numberColumn = header.findIndex(value => /^(n(?:[°º.º]|ro\.?|umero)?|codigo|id|ci)$/.test(normalized(value)));
+  const dayColumns = {};
+  header.forEach((value, column) => {
+    if (column > nameColumn && isDay(value) && !(Number(value) in dayColumns)) dayColumns[Number(value)] = column;
+  });
+
+  const title = rows.slice(0, headerIndex).flat().join(' ');
+  const suggested = periodFrom(title);
+  const days = {};
+  for (const [day, column] of Object.entries(dayColumns)) {
+    const people = new Map();
+    for (const row of rows.slice(headerIndex + 1)) {
+      const name = row[nameColumn];
+      const mark = row[column]?.toUpperCase() ?? '';
+      if (!name || !/^(?:[DN]|\d+(?:[.,]\d+)?)$/.test(mark)) continue;
+      if (/^(?:total(?:es)?|subtotal|observaciones?)\b/.test(normalized(name))) continue;
+      const role = row[roleColumn] ?? '';
+      const number = row[numberColumn] ?? '';
+      const identity = normalized(name) + '|' + normalized(role);
+      if (!people.has(identity)) people.set(identity, [number, name, role, mark]);
+    }
+    days[day] = [...people.values()];
+  }
+  return {days, suggested};
+}
+
+const el = id => document.getElementById(id);
+const key = 'emha.alcotest.rol2026.v1';
+const preloaded = { file: '', entries: [], selected: '' };
+let active, catalog, eligible = [], selection, revision = 0;
+function message(text, error = false) {
+  el('status').textContent = text;
+  el('status').classList.toggle('error', error);
+}
+function dateLabel(date) {
+  return new Intl.DateTimeFormat('es-BO', {dateStyle:'full', timeZone:'UTC'}).format(new Date(date + 'T00:00:00Z'));
+}
+function fillTable(id, records, preserveNumber = false) {
+  const body = el(id);
+  body.replaceChildren();
+  records.forEach(([number, name, role, mark], index) => {
+    const row = body.insertRow();
+    [preserveNumber && number ? number : index + 1, name, role, mark].forEach(value => {
+      row.insertCell().textContent = value;
+    });
+  });
+}
+function renderDay() {
+  const date = el('date').value;
+  const valid = date.slice(0, 7) === active.period && el('date').validity.valid;
+  eligible = valid ? active.days[Number(date.slice(-2))] ?? [] : [];
+  el('summary').textContent = valid ?
+    dateLabel(date) + ' · ' + eligible.length + ' trabajadores programados' : 'Selecciona una fecha del mes activo.';
+  fillTable('workers', eligible, true);
+  const count = el('count');
+  count.max = eligible.length;
+  if (Number(count.value) > eligible.length || !count.value) count.value = Math.max(1, eligible.length);
+  el('run').disabled = count.disabled = !eligible.length;
+  el('print').disabled = !valid;
+  selection = null;
+  el('output').hidden = true;
+}
+function activate(schedule) {
+  active = schedule;
+  const [year, month] = schedule.period.split('-');
+  el('active').textContent = 'Planilla activa: ' + months[Number(month) - 1] + ' ' + year + ' · ' + schedule.file + ' / ' + schedule.sheet;
+  el('daily').hidden = el('lottery').hidden = false;
+  const date = el('date');
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/La_Paz', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+  date.min = schedule.period + '-01';
+  date.max = schedule.period + '-' + daysInMonth(schedule.period);
+  date.value = today.slice(0, 7) === schedule.period ? today : date.min;
+  renderDay();
+}
+
+function periodLabel(period) {
+  const [year, month] = period.split('-');
+  return months[Number(month) - 1] + ' ' + year;
+}
+function completeMonth(entry, period) {
+  return Array.from({length:daysInMonth(period)}, (_, i) => i + 1)
+    .every(day => Object.hasOwn(entry.days, day));
+}
+function persistCatalog() {
+  try {
+    localStorage.setItem(key, JSON.stringify(catalog));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function renderChoices() {
+  const select = el('sheet');
+  select.replaceChildren(new Option('Seleccionar mes', ''));
+  catalog.entries.forEach((entry, index) => {
+    const label = entry.suggested ? periodLabel(entry.suggested) + ' · ' + entry.sheet : entry.sheet;
+    select.add(new Option(label, String(index)));
+  });
+  el('sheetLabel').hidden = false;
+  select.value = catalog.selected ?? '';
+}
+function chooseMonth() {
+  const index = el('sheet').value;
+  const entry = index === '' ? null : catalog.entries[Number(index)];
+  active = null;
+  eligible = [];
+  selection = null;
+  el('daily').hidden = el('lottery').hidden = el('output').hidden = true;
+  el('load').hidden = true;
+  el('active').textContent = 'Libro cargado: ' + catalog.file;
+  if (!catalog.entries.length) {
+    el('active').textContent = 'Sin rol cargado';
+    message('Carga el archivo Excel del rol para comenzar.');
+    return;
+  }
+  if (!entry) return;
+  if (!entry.suggested) {
+    el('month').value = '';
+    el('load').hidden = false;
+    return message('Indica el mes y el año de la hoja «' + entry.sheet + '».');
+  }
+  activate({...entry, period:entry.suggested, file:catalog.file});
+  message('Mes activo. Elige la fecha para ver el listado y realizar el sorteo.');
+}
+function saveChoice() {
+  catalog.selected = el('sheet').value;
+  if (!persistCatalog()) message('El navegador impidió guardar el libro. Puedes usarlo durante esta sesión.', true);
+}
+
+el('file').addEventListener('change', async () => {
+  const current = ++revision;
+  const input = el('file').files[0];
+  if (!input) return;
+  message('Leyendo hojas del libro…');
+  try {
+    if (!/\.xlsx$/i.test(input.name)) throw Error('Selecciona un Libro de Excel (.xlsx).');
+    const workbook = await openWorkbook(input);
+    const entries = [];
+    const skipped = [];
+    for (let i = 0; i < workbook.sheets.length; i++) {
+      const sheet = workbook.sheets[i].name;
+      const candidate = parseSchedule(await readRows(workbook, i));
+      if (!candidate) continue;
+      const sheetPeriod = periodFrom(sheet);
+      const sheetMonth = months.indexOf(normalized(sheet)) + 1;
+      if (sheetPeriod) candidate.suggested = sheetPeriod;
+      else if (sheetMonth && Number(candidate.suggested.slice(5)) !== sheetMonth) candidate.suggested = '';
+      if (candidate.suggested && !completeMonth(candidate, candidate.suggested)) {
+        skipped.push(sheet);
+        continue;
+      }
+      entries.push({...candidate, sheet});
+    }
+    if (current !== revision) return;
+    if (!entries.length) throw Error(skipped.length ? 'Las hojas de turnos tienen columnas de días faltantes.' :
+      'No se encontraron hojas con nombres y días numerados. Usa el formato de Turnos.xlsx.');
+    catalog = {file:input.name, entries, selected:entries.length === 1 ? '0' : ''};
+    renderChoices();
+    chooseMonth();
+    const saved = persistCatalog();
+    const prompt = el('load').hidden ? ' Elige un mes en el selector.' : ' Indica el mes y el año de la hoja.';
+    const detail = skipped.length ? ' Hojas con días faltantes: ' + skipped.join(', ') + '.' : '';
+    message(saved ? entries.length + ' hoja(s) de turnos guardadas.' + prompt + detail :
+      'Libro disponible durante esta sesión. El navegador impidió guardarlo.' + prompt + detail, !saved);
+    el('file').value = '';
+  } catch (error) {
+    if (current === revision) message(error.message, true);
+  }
+});
+
+el('sheet').addEventListener('change', () => {
+  chooseMonth();
+  if (!el('sheet').value) message('Elige un mes en el selector.');
+  saveChoice();
+});
+el('load').addEventListener('submit', event => {
+  event.preventDefault();
+  const entry = catalog.entries[Number(el('sheet').value)];
+  const period = el('month').value;
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period)) return message('Indica un mes y año válidos.', true);
+  if (!completeMonth(entry, period)) return message('Faltan columnas de días para ese mes.', true);
+  entry.suggested = period;
+  catalog.selected = el('sheet').value;
+  renderChoices();
+  chooseMonth();
+  saveChoice();
+});
+
+el('date').addEventListener('change', renderDay);
+el('print').addEventListener('click', () => window.print());
+el('draw').addEventListener('submit', event => {
+  event.preventDefault();
+  const count = Number(el('count').value);
+  if (!Number.isInteger(count) || count < 1 || count > eligible.length) return;
+  const pool = [...eligible];
+  for (let i = 0; i < count; i++) {
+    const j = i + randomIndex(pool.length - i);
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const stamp = new Intl.DateTimeFormat('es-BO', {dateStyle:'medium', timeStyle:'medium', timeZone:'America/La_Paz'}).format(new Date());
+  selection = {workers:pool.slice(0, count), date:el('date').value, stamp, total:eligible.length};
+  fillTable('winners', selection.workers);
+  el('resultSummary').textContent = dateLabel(selection.date) + ' · ' + count + ' de ' + selection.total +
+    ' trabajadores · Sorteo realizado el ' + stamp + ' (hora de Bolivia)';
+  el('output').hidden = false;
+});
+el('download').addEventListener('click', () => {
+  if (!selection) return;
+  const rows = [['N.º','Trabajador','Cargo','Marca','Fecha del listado','Fecha y hora del sorteo (Bolivia)','Total elegibles','Planilla','Hoja'],
+    ...selection.workers.map(([, name, role, mark], index) => [
+      index + 1, name, role, mark, selection.date, selection.stamp, selection.total, active.file, active.sheet
+    ])];
+  const blob = new Blob(['\uFEFF', rows.map(row => row.map(csvCell).join(';')).join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'EMHA_Alcotest_' + selection.date + '.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+catalog = preloaded;
+try {
+  const stored = JSON.parse(localStorage.getItem(key));
+  if (stored?.entries?.length) catalog = stored;
+} catch {
+  // The embedded roster remains available when browser storage is blocked.
+}
+renderChoices();
+chooseMonth();
+</script>
+</html>

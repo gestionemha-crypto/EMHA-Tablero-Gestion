@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>EMHA · Gestión Integrada</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --panel: #fff;
+      --light-blue: #e8f2ff;
+      --line: #d8e4f1;
+      --ink: #172b45;
+      --muted: #53657b;
+      --navy: #0d315f;
+      --blue: #1769d2;
+      --orange: #ff781f;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+    a { color: inherit; }
+    a:focus-visible { outline: 3px solid var(--blue); outline-offset: 5px; }
+    .shell { width: min(1170px, calc(100% - 64px)); margin-inline: auto; }
+    header { background: var(--panel); border-bottom: 1px solid var(--line); }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 70px; }
+    .identity { display: inline-flex; align-items: center; gap: 12px; font-weight: 700; color: var(--navy); }
+    .mark { display: grid; place-items: center; width: 42px; height: 38px; border-radius: 8px; background: var(--navy); color: white; border-bottom: 3px solid var(--orange); font-size: .86rem; }
+    .jump { text-decoration: none; color: var(--navy); font-size: .9rem; font-weight: 650; }
+    .jump:hover { text-decoration: underline; }
+    .hero {
+      display: grid; align-items: center; min-height: 330px; margin-top: 28px; padding: clamp(24px, 5vw, 64px);
+      background: linear-gradient(90deg, rgb(6 24 52 / 88%), rgb(6 24 52 / 42%) 60%, transparent),
+                  var(--navy) url("Portada MK.png") center 53% / cover no-repeat;
+      color: white; border-radius: 20px; overflow: hidden;
+    }
+    .hero h1 { margin: 0; max-width: 12ch; font-size: clamp(2.5rem, 6.8vw, 4.65rem); line-height: .98; letter-spacing: -.06em; text-wrap: balance; }
+    .hero h1::before { content: ""; display: block; width: 46px; height: 4px; margin-bottom: 24px; border-radius: 10px; background: var(--orange); }
+    .hero p { margin: 20px 0 0; max-width: 34ch; color: #d7e8ff; font-size: clamp(1rem, 2vw, 1.16rem); }
+    .tools { margin-block: 32px 44px; }
+    .tools h2 { margin: 0 0 16px; color: var(--navy); font-size: 1.56rem; letter-spacing: -.025em; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+    .card { display: flex; flex-direction: column; height: 100%; min-height: 166px; padding: 17px 19px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; box-shadow: 0 2px 4px rgb(13 49 95 / 4%); }
+    .card:hover, .card:focus-visible { border-color: var(--blue); box-shadow: 0 5px 18px rgb(13 49 95 / 10%); }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--light-blue); color: var(--navy); font: 700 1.25rem/1 "Segoe UI Symbol", sans-serif; }
+    .type { padding: 2px 8px; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); font-size: .72rem; }
+    .card h3 { margin: 8px 0 2px; font-size: 1.07rem; line-height: 1.25; }
+    .card p { margin: 0 0 10px; color: var(--muted); font-size: .86rem; }
+    .action { margin-top: auto; color: var(--blue); font-size: .85rem; font-weight: 700; }
+    .action span { margin-left: 4px; }
+    footer { border-top: 1px solid var(--line); padding-block: 15px 24px; color: var(--muted); font-size: .82rem; }
+    @media (max-width: 840px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 540px) {
+      .shell { width: calc(100% - 32px); }
+      .topbar { min-height: 60px; }
+      .hero { min-height: 270px; margin-top: 16px; background-position: 61% center; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="shell topbar">
+      <div class="identity"><span class="mark" aria-hidden="true">E</span> EMHA</div>
+      <a class="jump" href="#herramientas">Herramientas ↓</a>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="portada">
+      <div>
+        <h1 id="portada">Gestión integrada</h1>
+        <p>Herramientas de EMHA en un solo lugar.</p>
+      </div>
+    </section>
+    <section class="tools" id="herramientas" aria-labelledby="titulo-herramientas">
+      <h2 id="titulo-herramientas">Herramientas</h2>
+      <ul class="grid" role="list">
+      <li>
+        <a class="card" href="../" target="_blank" rel="noopener">
+          <div class="card-top"><span class="icon" aria-hidden="true">▥</span><span class="type">Web</span></div>
+          <h3>Tablero de gestión</h3>
+          <p>Consulta y actualiza las actividades asignadas.</p>
+          <span class="action" aria-hidden="true">Abrir <span>↗</span></span>
+        </a>
+      </li>
+      <li>
+        <a class="card" href="https://gestionemha-crypto.github.io/EMHA-Permisos/?v=9ba1e2c" target="_blank" rel="noopener">
+          <div class="card-top"><span class="icon" aria-hidden="true">✓</span><span class="type">Web</span></div>
+          <h3>Permisos</h3>
+          <p>Accede a la herramienta de permisos EMHA.</p>
+          <span class="action" aria-hidden="true">Abrir <span>↗</span></span>
+        </a>
+      </li>
+      <li>
+        <a class="card" href="https://emha-adquisiciones.web.app/" target="_blank" rel="noopener">
+          <div class="card-top"><span class="icon" aria-hidden="true">◇</span><span class="type">Web</span></div>
+          <h3>Adquisiciones</h3>
+          <p>Abre el sistema de adquisiciones EMHA.</p>
+          <span class="action" aria-hidden="true">Abrir <span>↗</span></span>
+        </a>
+      </li>
+      <li>
+        <a class="card" href="Herramientas/EMHA_Alcotest_Rol_2026.html" target="_blank" rel="noopener">
+          <div class="card-top"><span class="icon" aria-hidden="true">◷</span><span class="type">Web</span></div>
+          <h3>Turnos y sorteo de alcotest</h3>
+          <p>Organiza los turnos y sorteos de alcotest de 2026.</p>
+          <span class="action" aria-hidden="true">Abrir <span>↗</span></span>
+        </a>
+      </li>
+      <li>
+        <a class="card" href="Herramientas/EMHA_Generador_Memorandums.html" target="_blank" rel="noopener">
+          <div class="card-top"><span class="icon" aria-hidden="true">▤</span><span class="type">Web</span></div>
+          <h3>Generador de memorándums</h3>
+          <p>Prepara memorándums de EMHA.</p>
+          <span class="action" aria-hidden="true">Abrir <span>↗</span></span>
+        </a>
+      </li>
+      <li>
+        <a class="card" href="https://control-actividades-hamashiaj.web.app/" target="_blank" rel="noopener">
+          <div class="card-top"><span class="icon" aria-hidden="true">☷</span><span class="type">Web</span></div>
+          <h3>Control diario</h3>
+          <p>Accede al control de actividades de Hamashiaj.</p>
+          <span class="action" aria-hidden="true">Abrir <span>↗</span></span>
+        </a>
+      </li>
+      </ul>
+    </section>
+  </main>
+  <footer><div class="shell">Cada herramienta se abre en una pestaña nueva.</div></footer>
+</body>
+</html>
