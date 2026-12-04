@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EMHA · Tablero de gestión</title>
-<link rel="stylesheet" href="tablero.css?v=3">
+<link rel="stylesheet" href="tablero.css?v=4">
 <main>
   <header><h1>Tablero de gestión EMHA</h1><button id="logout" type="button" hidden>Cerrar sesión</button></header>
   <p id="status" role="status" aria-live="polite"></p>
@@ -22,45 +22,17 @@
     </div>
     <button type="submit" disabled>Ingresar</button>
   </form>
-  <section id="board" hidden>
-    <h2 id="view-title">Mis actividades</h2>
-    <div id="metrics" class="metrics"></div>
-    <div class="board-tools">
-      <label>Buscar tareas<input id="search-tasks" type="search"></label>
-      <label>Proyecto<select id="project-filter"></select></label>
-      <label>Área<select id="area-filter"></select></label>
-      <label>Prioridad<select id="priority-filter"></select></label>
-    </div>
-    <nav class="board-tools" aria-label="Vistas del tablero">
-      <button type="button" data-view="board" aria-pressed="true">Tablero</button>
-      <button type="button" data-view="gantt" aria-pressed="false">Gantt</button>
-      <button type="button" data-view="summary" aria-pressed="false">Resumen gerencial</button>
-    </nav>
-    <details id="admin-tools" hidden>
+</main>
+<iframe id="legacy-board" title="EMHA Gestión 0.4" hidden></iframe>
+<dialog id="import-dialog"><form method="dialog"><button>Cerrar</button></form><details id="admin-tools" open hidden>
       <summary>Administrar proyectos e importar respaldo</summary>
-      <form id="new-project" class="panel"><label>Nuevo proyecto<input name="projectName" required maxlength="120"></label><button>Crear proyecto</button></form>
+
       <div class="panel">
         <label>Respaldo del tablero local (.json)<input type="file" id="backup-file" accept=".json,application/json"></label>
         <p id="backup-preview" role="status"></p>
         <button type="button" id="import-backup" disabled>Importar proyectos y actividades</button>
       </div>
-    </details>
-    <form id="create" class="panel" hidden>
-      <h3>Nueva actividad</h3>
-      <label>Actividad<input name="title" required maxlength="200"></label>
-      <label>Descripción<textarea name="description" maxlength="10000"></textarea></label>
-      <label>Proyecto<select name="project"></select></label>
-      <label>Área<select name="area"></select></label>
-      <label>Prioridad<select name="priority"></select></label>
-      <label>Vence<input name="due" type="date"></label>
-      <label>Responsable<select name="assignee" required></select></label>
-      <button>Crear actividad</button>
-    </form>
-    <p id="empty" hidden>Sin actividades asignadas.</p>
-    <div id="tasks"></div>
-    <section id="board-report" hidden></section>
-  </section>
-</main>
+    </details></dialog>
 <script>
   const password = document.getElementById('login-password');
   const togglePassword = document.getElementById('toggle-password');
@@ -76,7 +48,7 @@
     document.getElementById('status').textContent =
       'Vista previa local. El inicio de sesión se habilita al publicar el tablero y conectarlo a Firebase.';
   } else {
-    import('./tablero.js?v=3').catch(() => {
+    import('./tablero.js?v=4').catch(() => {
       document.getElementById('status').textContent = 'No se pudo cargar el tablero. Recarga la página.';
     });
   }

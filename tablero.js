@@ -1,25 +1,15 @@
 import { firebaseConfig, loginAliases, loginDomain } from './firebase-config.js';
-import { statuses, areas, priorities, readBackup, ganttRows } from './board-data.js';
+import { readBackup } from './board-data.js';
+import { legacyBoard, cloudTask } from './legacy-sync.js';
 
 const $ = id => document.getElementById(id);
 const login = $('login');
 const submit = login.querySelector('button[type="submit"]');
-const create = $('create');
 const logout = $('logout');
 const status = (message, error = false) => {
   $('status').dataset.error = String(error);
   $('status').textContent = message;
 };
-const node = (tag, text) => {
-  const element = document.createElement(tag);
-  element.textContent = text;
-  return element;
-};
-function label(text, control) {
-  const wrapper = node('label', text);
-  wrapper.append(control);
-  return wrapper;
-}
 
 async function start() {
   if (!['apiKey', 'authDomain', 'projectId', 'appId'].every(key => firebaseConfig[key])) {
@@ -29,7 +19,7 @@ async function start() {
   status('Conectando…');
   const sdk = 'https://www.gstatic.com/firebasejs/11.10.0';
   const [{ initializeApp }, { getAuth, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, onAuthStateChanged, signOut },
-    { getFirestore, collection, doc, onSnapshot, query, where, addDoc, updateDoc, getDoc, runTransaction, serverTimestamp }] =
+    { getFirestore, collection, doc, onSnapshot, query, where, getDoc, runTransaction, serverTimestamp }] =
     await Promise.all([import(sdk + '/firebase-app.js'), import(sdk + '/firebase-auth.js'), import(sdk + '/firebase-firestore.js')]);
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
@@ -40,84 +30,125 @@ async function start() {
   let subscriptions = [];
   let people = new Map();
   let activities = new Map();
-  let projects = new Set();
+  let remoteProjects = new Map();
   let administrator = false;
-  let view = 'board';
   let backup = null;
-  const projectFilter = $('project-filter');
-  const areaFilter = $('area-filter');
-  const priorityFilter = $('priority-filter');
-  const boardReport = $('board-report');
   const adminTools = $('admin-tools');
   const importButton = $('import-backup');
   const backupFile = $('backup-file');
   const backupPreview = $('backup-preview');
-  const projectForm = $('new-project');
+  const frame = $('legacy-board');
+  const importDialog = $('import-dialog');
+  let frameReady = false;
+  let syncing = false;
+  let baseline;
+  let frameRevision = 0;
+  let profileName = '';
   const projectKey = name => Array.from(new TextEncoder().encode(name), byte => byte.toString(16).padStart(2, '0')).join('');
   const meta = () => ({ updatedAt: serverTimestamp(), updatedBy: auth.currentUser.uid });
-  const metrics = tasks => [
-    ['Total de tareas', tasks.length],
-    ['Tareas abiertas', tasks.filter(task => task.status !== 'finalizado').length],
-    ['Tareas en ejecución', tasks.filter(task => task.status === 'en_curso').length],
-    ['Críticas abiertas', tasks.filter(task => task.priority === 'critica' && task.status !== 'finalizado').length]
-  ];
-  function options(select, entries, placeholder) {
-    const selected = select.value;
-    select.replaceChildren(new Option(placeholder, ''), ...entries.map(([value, text]) => new Option(text, value)));
-    select.value = entries.some(([value]) => value === selected) ? selected : '';
+  const fingerprint = data => JSON.stringify(data);
+  function publishLegacy(type = 'emha-board', error = '') {
+    if (!frameReady || frame.hidden || (syncing && type !== 'emha-saved')) return;
+    const knownPeople = new Map(people);
+    if (auth.currentUser && profileName) knownPeople.set(auth.currentUser.uid, profileName);
+    baseline = { board:legacyBoard(activities, remoteProjects, knownPeople), tasks:new Map(activities), projects:new Map(remoteProjects), knownPeople };
+    frame.contentWindow.postMessage({type, revision:++frameRevision, tasks:baseline.board.tasks, projects:baseline.board.projects,
+      admin:administrator, usernames:administrator ? [...knownPeople.values()] : [], error}, location.origin);
   }
-  options(areaFilter, Object.entries(areas), 'Todas');
-  options(priorityFilter, Object.entries(priorities), 'Todas');
-  options(create.elements.area, Object.entries(areas), 'Sin área');
-  options(create.elements.priority, Object.entries(priorities), 'Media');
-  for (const field of [$('search-tasks'), projectFilter, areaFilter, priorityFilter]) field.addEventListener('input', () => render(administrator));
-  for (const button of document.querySelectorAll('[data-view]')) {
-    button.onclick = () => {
-      view = button.dataset.view;
-      for (const other of document.querySelectorAll('[data-view]')) other.setAttribute('aria-pressed', String(other === button));
-      render(administrator);
-    };
-  }
-
-  function renderReport(tasks) {
-    const section = node('section', '');
-    section.className = 'panel';
-    if (view === 'summary') {
-      section.append(node('h3', 'Resumen por proyecto'));
-      const names = new Set(tasks.map(task => task.project || 'Sin proyecto'));
-      for (const name of names) {
-        const group = tasks.filter(task => (task.project || 'Sin proyecto') === name);
-        const progress = Math.round(group.reduce((sum, task) => sum + task.progress, 0) / group.length);
-        section.append(node('p', name + ' · ' + group.length + ' tareas · ' + progress + ' % de avance promedio'));
-      }
-      if (!names.size) section.append(node('p', 'No hay tareas para mostrar.'));
-    } else {
-      section.append(node('h3', 'Cronograma de tareas con fecha'));
-      const rows = ganttRows(tasks);
-      const first = rows[0]?.start;
-      const last = Math.max(...rows.map(row => row.end));
-      const day = 86400000;
-      const span = last - first + day;
-      const date = time => new Date(time).toLocaleDateString('es-BO', { timeZone: 'UTC' });
-      for (const row of rows) {
-        const item = node('div', '');
-        item.className = 'timeline-row';
-        item.append(node('span', row.task.title + ' · ' + date(row.start) + ' a ' + date(row.end)));
-        const track = node('div', '');
-        track.className = 'timeline-track';
-        const bar = node('div', '');
-        bar.className = 'timeline-bar';
-        bar.style.marginLeft = (100 * (row.start - first) / span) + '%';
-        bar.style.width = (100 * (row.end - row.start + day) / span) + '%';
-        track.append(bar);
-        item.append(track);
-        section.append(item);
-      }
-      if (!rows.length) section.append(node('p', 'No hay tareas con fecha de vencimiento.'));
+  window.addEventListener('message', async event => {
+    if (event.origin !== location.origin || event.source !== frame.contentWindow || frame.hidden) return;
+    const message = event.data;
+    if (message?.type === 'emha-ready') {
+      frameReady = true;
+      publishLegacy();
+      return;
     }
-    boardReport.replaceChildren(section);
+    if (message?.type === 'emha-import' && administrator) {
+      adminTools.open = true;
+      importDialog.showModal();
+      return;
+    }
+    if (message?.type !== 'emha-save' || !baseline || syncing) return;
+    if (!Array.isArray(message.tasks) || !Array.isArray(message.projects)) return;
+    const version = session;
+    const before = baseline;
+    const admin = administrator;
+    syncing = true;
+    let error = '';
+    try {
+      if (message.revision !== frameRevision) throw new Error('Otro usuario actualizó el tablero. Vuelve a aplicar el cambio.');
+      const projectNames = new Map(message.projects.map(project => [project.id, project.name]));
+      const oldTasks = new Map(before.board.tasks.map(task => [task.id,task]));
+      const writes = [];
+      for (const [position, task] of message.tasks.entries()) {
+        const old = oldTasks.get(task.id);
+        const key = before.board.ids.get(task.id) ?? 'board-' + task.id;
+        oldTasks.delete(task.id);
+        const moved = admin && position !== before.board.tasks.indexOf(old);
+        if (fingerprint(task) === fingerprint(old) && !moved && projectNames.get(task.projectId) === before.board.projectNames.get(task.projectId)) continue;
+        const existing = before.tasks.get(key);
+        if (!admin && (!old || existing?.assigneeUid !== auth.currentUser.uid)) throw new Error('Sin permiso de edición.');
+        const proposed = cloudTask(task, projectNames, before.knownPeople, existing, old);
+        if (!admin && task.progress === old.progress && task.status === old.status &&
+          fingerprint(task.progressNotes) === fingerprint(old.progressNotes)) continue;
+        const values = admin ? {...proposed, boardOrder:position} :
+          {progress:proposed.progress, status:proposed.status, note:proposed.note, progressNotes:proposed.progressNotes};
+        writes.push({collection:'activities', key, existing, values:{...values,...meta()}});
+      }
+      if (admin) {
+        for (const [id] of oldTasks) {
+          const key = before.board.ids.get(id);
+          writes.push({collection:'activities',key,existing:before.tasks.get(key),remove:true});
+        }
+        const remaining = new Map(before.projects);
+        for (const project of message.projects) {
+          const existing = before.projects.get(project.name);
+          remaining.delete(project.name);
+          const managementNote = project.managementNote ?? '';
+          if (!existing || (existing.managementNote ?? '') !== managementNote) {
+            writes.push({collection:'projects',key:projectKey(project.name),name:project.name,existing,values:{name:project.name,managementNote}});
+          }
+        }
+        for (const [name, existing] of remaining) writes.push({collection:'projects',key:projectKey(name),name,existing,remove:true});
+      }
+      if (writes.length) {
+        await runTransaction(db, async transaction => {
+          const refs = writes.map(write => doc(db, write.collection, write.key));
+          const snapshots = await Promise.all(refs.map(ref => transaction.get(ref)));
+          snapshots.forEach((snapshot, index) => {
+            const {existing, values, remove} = writes[index];
+            const current = snapshot.data();
+            if (snapshot.exists() !== Boolean(existing) || (existing && !sameRecord(existing, current, writes[index].collection))) {
+              throw new Error('Otro usuario actualizó el tablero. Vuelve a aplicar el cambio.');
+            }
+            if (remove) transaction.delete(refs[index]);
+            else if (existing) transaction.update(refs[index], values);
+            else transaction.set(refs[index], values);
+          });
+        });
+        const fresh = await Promise.all(writes.map(write => getDoc(doc(db, write.collection, write.key))));
+        if (version !== session) return;
+        fresh.forEach((snapshot, index) => {
+          const write = writes[index];
+          const target = write.collection === 'activities' ? activities : remoteProjects;
+          const key = write.collection === 'activities' ? write.key : write.name;
+          if (snapshot.exists()) target.set(key, snapshot.data());
+          else target.delete(key);
+        });
+      }
+    } catch (failure) {
+      error = failure.code === 'permission-denied' ? 'Firebase rechazó el cambio. Revisa tus permisos o los campos.' :
+        failure.message?.startsWith('Otro usuario') ? failure.message : 'No se pudo guardar. Revisa la conexión y vuelve a intentar.';
+    } finally {
+      syncing = false;
+      if (session === version) publishLegacy('emha-saved', error);
+    }
+  });
+  function sameRecord(previous, current, collectionName) {
+    if (collectionName === 'projects') return previous.name === current.name && (previous.managementNote ?? '') === (current.managementNote ?? '');
+    if (previous.updatedAt?.isEqual && current.updatedAt) return previous.updatedAt.isEqual(current.updatedAt);
+    return fingerprint(previous) === fingerprint(current);
   }
-
   login.addEventListener('submit', async event => {
     event.preventDefault();
     const identifier = login.elements.username.value.trim().toLowerCase();
@@ -143,158 +174,6 @@ async function start() {
 
   logout.onclick = async () => {
     try { await signOut(auth); } catch { status('No se pudo cerrar la sesión. Intenta nuevamente.', true); }
-  };
-
-  function render(admin) {
-    const list = $('tasks');
-    const current = new Set(activities.keys());
-    const names = [...new Set([...projects, ...[...activities.values()].map(task => task.project).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'es'));
-    options(projectFilter, names.map(name => [name, name]), 'Todos los proyectos');
-    options(create.elements.project, names.map(name => [name, name]), 'Sin proyecto');
-    const term = $('search-tasks').value.trim().toLocaleLowerCase('es');
-    const sorted = [...activities].filter(([, task]) =>
-      (!projectFilter.value || task.project === projectFilter.value)
-      && (!areaFilter.value || task.area === areaFilter.value)
-      && (!priorityFilter.value || task.priority === priorityFilter.value)
-      && [task.title, task.description, task.project].some(text => text?.toLocaleLowerCase('es').includes(term))
-    ).sort(([, a], [, b]) => a.title.localeCompare(b.title, 'es'));
-    const filteredTasks = sorted.map(([, task]) => task);
-    $('metrics').replaceChildren(...metrics(filteredTasks).map(([label, number]) => {
-      const item = node('div', '');
-      item.append(node('strong', String(number)), node('span', label));
-      return item;
-    }));
-    if (!list.childElementCount) {
-      for (const [key, name] of Object.entries(statuses)) {
-        const lane = node('section', '');
-        lane.dataset.phase = key;
-        lane.append(node('h3', name));
-        list.append(lane);
-      }
-    }
-    list.hidden = view !== 'board';
-    boardReport.hidden = view === 'board';
-    if (view !== 'board') renderReport(filteredTasks);
-    for (const card of list.querySelectorAll('article')) {
-      if (!current.has(card.dataset.id)) card.remove();
-      else card.hidden = true;
-    }
-    for (const [id, task] of sorted) {
-      let card = [...list.querySelectorAll('article')].find(item => item.dataset.id === id);
-      if (!card) {
-        card = document.createElement('article');
-        card.dataset.id = id;
-        const title = node('h3', task.title);
-        const owner = node('p', '');
-        const details = node('p', '');
-        const description = node('p', '');
-        card.append(title, details, description);
-        const form = document.createElement('form');
-        const progress = document.createElement('input');
-        Object.assign(progress, { type: 'number', min: '0', max: '100', step: '1', required: true });
-        const phase = document.createElement('select');
-        for (const [value, name] of Object.entries(statuses)) phase.add(new Option(name, value));
-        const note = document.createElement('textarea');
-        note.maxLength = 2000;
-        const save = node('button', 'Guardar avance');
-        const feedback = document.createElement('p');
-        feedback.setAttribute('role', 'status');
-        let dirty = false;
-        let latest;
-        form.addEventListener('input', () => { dirty = true; });
-        form.append(label('Avance (%)', progress), label('Estado', phase), label('Nota de seguimiento', note), save, feedback);
-        const assignment = document.createElement('select');
-        if (admin) {
-          assignment.addEventListener('change', async () => {
-            assignment.disabled = true;
-            try {
-              await updateDoc(doc(db, 'activities', id), { assigneeUid: assignment.value, updatedAt: serverTimestamp(), updatedBy: auth.currentUser.uid });
-              feedback.textContent = 'Responsable actualizado.';
-            } catch {
-              assignment.value = latest.assigneeUid;
-              feedback.textContent = 'No se pudo cambiar el responsable.';
-            } finally { assignment.disabled = false; }
-          });
-          card.append(label('Responsable', assignment), form);
-        } else card.append(owner, form);
-        form.onsubmit = async event => {
-          event.preventDefault();
-          save.disabled = true;
-          for (const control of [progress, phase, note]) control.disabled = true;
-          try {
-            await updateDoc(doc(db, 'activities', id), { progress: progress.valueAsNumber, status: phase.value,
-              note: note.value.trim(), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.uid });
-            dirty = false;
-            feedback.textContent = 'Avance guardado.';
-          } catch { feedback.textContent = 'No se pudo guardar el avance.'; }
-          finally {
-            save.disabled = false;
-            for (const control of [progress, phase, note]) control.disabled = false;
-          }
-        };
-        card.refresh = item => {
-          latest = item;
-          title.textContent = item.title;
-          details.textContent = [item.project, areas[item.area], priorities[item.priority], item.due && 'Vence ' + item.due].filter(Boolean).join(' · ');
-          details.hidden = !details.textContent;
-          description.textContent = item.description ?? '';
-          description.hidden = !description.textContent;
-          if (admin) {
-            assignment.replaceChildren(new Option(item.importedOwner ? 'Sin asignar · ' + item.importedOwner : 'Sin asignar', ''), ...[...people].map(([uid, name]) => new Option(name, uid)));
-            if (item.assigneeUid && !people.has(item.assigneeUid)) assignment.add(new Option('Cuenta no disponible', item.assigneeUid));
-            assignment.value = item.assigneeUid;
-          } else owner.textContent = 'Actividad asignada a tu usuario';
-          if (!dirty) {
-            progress.value = item.progress;
-            phase.value = item.status;
-            note.value = item.note;
-          }
-        };
-      }
-      card.refresh(task);
-      card.hidden = false;
-      const lane = list.querySelector('[data-phase="' + (Object.hasOwn(statuses, task.status) ? task.status : 'pendiente') + '"]');
-      if (card.parentElement !== lane) lane.append(card);
-    }
-    for (const lane of list.children) {
-      const key = lane.dataset.phase;
-      lane.firstElementChild.textContent = statuses[key] + ' · ' + lane.querySelectorAll('article:not([hidden])').length;
-    }
-    $('empty').hidden = view !== 'board' || sorted.length > 0;
-    $('empty').textContent = activities.size ? 'Ninguna actividad coincide con estos filtros.' :
-      admin ? 'Todavía no hay actividades. Puedes crearlas o importar el respaldo del tablero local.' : 'Sin actividades asignadas.';
-  }
-
-  create.onsubmit = async event => {
-    event.preventDefault();
-    const title = create.elements.title.value.trim();
-    if (!title) return;
-    const button = create.querySelector('button');
-    button.disabled = true;
-    try {
-      await addDoc(collection(db, 'activities'), { title, assigneeUid: create.elements.assignee.value, progress: 0,
-        description: create.elements.description.value.trim(), project: create.elements.project.value,
-        area: create.elements.area.value, priority: create.elements.priority.value || 'media',
-        due: create.elements.due.value, status: 'pendiente', note: '', ...meta() });
-      create.elements.title.value = '';
-      create.elements.description.value = '';
-      status('Actividad creada.');
-    } catch { status('No se pudo crear la actividad.', true); }
-    finally { button.disabled = false; }
-  };
-
-  projectForm.onsubmit = async event => {
-    event.preventDefault();
-    const name = projectForm.elements.projectName.value.trim();
-    if (!administrator || !name) return;
-    try {
-      await runTransaction(db, async transaction => {
-        const ref = doc(db, 'projects', projectKey(name));
-        if (!(await transaction.get(ref)).exists()) transaction.set(ref, { name });
-      });
-      projectForm.reset();
-      status('Proyecto disponible.');
-    } catch { status('No se pudo guardar el proyecto.', true); }
   };
 
   backupFile.onchange = async () => {
@@ -352,16 +231,18 @@ async function start() {
     subscriptions = [];
     people = new Map();
     activities = new Map();
-    projects = new Set();
+    remoteProjects = new Map();
+    frame.hidden = true;
+    frameReady = false;
+    frame.removeAttribute('src');
+    baseline = null;
+    if (importDialog.open) importDialog.close();
     administrator = false;
     backup = null;
     adminTools.hidden = true;
     backupFile.value = '';
     importButton.disabled = true;
     backupPreview.textContent = '';
-    $('tasks').replaceChildren();
-    $('board').hidden = true;
-    create.hidden = true;
     login.hidden = Boolean(user);
     logout.hidden = !user;
     submit.disabled = false;
@@ -377,28 +258,27 @@ async function start() {
       }
       const admin = role === 'admin';
       administrator = admin;
+      profileName = member.data()?.username ?? '';
       status('Sesión activa.');
-      $('view-title').textContent = admin ? 'Actividades del equipo' : 'Mis actividades';
-      $('board').hidden = false;
-      create.hidden = !admin;
+      frame.hidden = false;
+      frame.src = './gestion.html?v=4';
       adminTools.hidden = !admin;
       if (admin) subscriptions.push(onSnapshot(collection(db, 'projects'), snapshot => {
-        projects = new Set(snapshot.docs.map(item => item.data().name));
-        render(admin);
+        remoteProjects = new Map(snapshot.docs.map(item => [item.data().name,item.data()]));
+        publishLegacy();
       }, () => status('No se pudieron cargar los proyectos.', true)));
       if (admin) subscriptions.push(onSnapshot(collection(db, 'members'), snapshot => {
         people = new Map(snapshot.docs.filter(item => ['admin','responsable'].includes(item.data().role))
           .map(item => [item.id, item.data().username]));
-        create.elements.assignee.replaceChildren(...[...people].map(([id, name]) => new Option(name, id)));
-        render(admin);
+        publishLegacy();
       }, () => status('No se pudo cargar la lista de responsables.', true)));
       const source = collection(db, 'activities');
       subscriptions.push(onSnapshot(admin ? source : query(source, where('assigneeUid', '==', user.uid)), snapshot => {
         activities = new Map(snapshot.docs.map(item => [item.id, item.data()]));
-        render(admin);
+        publishLegacy();
       }, () => {
         activities.clear();
-        render(admin);
+        publishLegacy();
         status('No se pudieron cargar las actividades.', true);
       }));
     } catch {

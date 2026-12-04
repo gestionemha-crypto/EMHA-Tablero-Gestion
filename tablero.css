@@ -21,24 +21,11 @@ button:disabled{opacity:.6;cursor:default}
 #status{min-height:1.4em}
 #status[data-error="true"]{color:#942914}
 [hidden]{display:none!important}
-body:has(#board:not([hidden])){background:#081d33;color:#f4f7fb}
-body:has(#board:not([hidden])) main{max-width:1700px}
-body:has(#board:not([hidden])) h1{color:#fff}
-body:has(#board:not([hidden])) .panel,
-#tasks article{background:#1f4a8c;color:#fff;border-color:#527caa}
-#tasks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
-#tasks>section{background:#0d315f;border:1px solid #38659a;border-radius:12px;padding:12px;min-width:0}
-#tasks article{overflow-wrap:anywhere}
-#tasks article h3{margin-top:0}
-.board-tools,.metrics{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
-.metrics>div{flex:1 1 150px;background:#0d315f;border:1px solid #38659a;border-top:2px solid #ff781f;border-radius:8px;padding:12px}
-.metrics strong,.metrics span{display:block}
-.metrics strong{font-size:1.35rem}
-.board-tools label{flex:1 1 150px}
-[data-view][aria-pressed="true"]{background:#ff781f;color:#172b45;font-weight:700}
-#admin-tools summary{cursor:pointer;margin-top:14px}
-.timeline-row{display:grid;grid-template-columns:minmax(130px,1fr) 2fr;gap:12px;align-items:center;margin-top:12px}
-.timeline-track{background:#0d315f;border-radius:6px;min-height:16px}
-.timeline-bar{height:16px;background:#ff781f;border-radius:6px}
-@media(max-width:1100px){#tasks{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:650px){#tasks{grid-template-columns:1fr}.timeline-row{grid-template-columns:1fr}}
+#legacy-board{display:block;width:100%;height:calc(100dvh - 52px);border:0}
+body:has(#legacy-board:not([hidden])){background:#081d33;color:#fff}
+body:has(#legacy-board:not([hidden])) main{max-width:none;padding:6px 16px}
+body:has(#legacy-board:not([hidden])) header{justify-content:flex-end;border:0}
+body:has(#legacy-board:not([hidden])) header h1,
+body:has(#legacy-board:not([hidden])) #status:not([data-error="true"]){display:none}
+#import-dialog{max-width:min(580px,95vw);border:1px solid #38659a;border-radius:12px;color:#172b45}
+#import-dialog form{display:flex;justify-content:flex-end}
