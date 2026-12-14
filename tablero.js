@@ -261,7 +261,7 @@ async function start() {
       profileName = member.data()?.username ?? '';
       status('Sesión activa.');
       frame.hidden = false;
-      frame.src = './gestion.html?v=4';
+      frame.src = './gestion.html?v=5';
       adminTools.hidden = !admin;
       if (admin) subscriptions.push(onSnapshot(collection(db, 'projects'), snapshot => {
         remoteProjects = new Map(snapshot.docs.map(item => [item.data().name,item.data()]));

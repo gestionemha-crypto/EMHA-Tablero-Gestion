@@ -48,7 +48,7 @@
     document.getElementById('status').textContent =
       'Vista previa local. El inicio de sesión se habilita al publicar el tablero y conectarlo a Firebase.';
   } else {
-    import('./tablero.js?v=4').catch(() => {
+    import('./tablero.js?v=5').catch(() => {
       document.getElementById('status').textContent = 'No se pudo cargar el tablero. Recarga la página.';
     });
   }
