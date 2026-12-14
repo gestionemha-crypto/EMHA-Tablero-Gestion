@@ -25,7 +25,7 @@
 .board[hidden],#gantt[hidden]{display:none}
 .gantt-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
 .gantt-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
-.gantt-tools button:disabled{opacity:.5;cursor:default;filter:none}
+.gantt-position{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 12px;color:var(--muted)}.gantt-position input{width:min(360px,100%);padding:0;accent-color:var(--accent,#ffc18a)}.gantt-tools button:disabled{opacity:.5;cursor:default;filter:none}
 .gantt-tools output{min-width:48px;text-align:center;font-size:13px;color:var(--muted)}
 .gantt-grid{--gantt-label:clamp(110px,24vw,220px)}
 .gantt-row{display:grid;grid-template-columns:var(--gantt-label) minmax(0,1fr);align-items:stretch}
@@ -116,7 +116,7 @@ body>header{padding-bottom:8px}
 <p class="hint">Selecciona «Por jerarquía de prioridad» para ver primero Crítica, Alta, Media y Baja. En modo normal, «Por gestionar» se ordena por correlativo y las demás columnas admiten orden manual.</p>
 <section class="executive" id="executive" aria-label="Panel ejecutivo"></section>
 <div class="filters"><label>Proyecto <select id="projectFilter"></select></label><button type="button" id="newProject" class="secondary">+ Nuevo proyecto</button><button type="button" id="convertProject" class="secondary" hidden>Agrupar en un proyecto</button><details id="projectOptions" class="project-options"><summary>Opciones de proyecto</summary><div class="project-options-panel"><button type="button" id="renameProject" class="secondary" hidden>Renombrar proyecto</button><button type="button" id="deleteProject" class="danger">Eliminar proyecto</button></div></details><label>Área <select id="areaFilter"></select></label><label>Prioridad <select id="priorityFilter"><option value="">Todas</option><option value="critica">Crítica</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></label><button class="secondary" id="clearFilters">Limpiar filtros</button></div>
-<div class="views" role="group" aria-label="Vista de tareas"><button type="button" id="showBoard" aria-pressed="true">Tablero</button><button type="button" id="showGantt" class="secondary" aria-pressed="false">Gantt</button><button type="button" id="showManagement" class="secondary" aria-pressed="false">Resumen gerencial</button></div><div id="board" class="board"></div><section id="gantt" aria-label="Cronograma Gantt" hidden><h2>Cronograma Gantt</h2><div class="gantt-tools" role="group" aria-label="Zoom del Gantt"><button type="button" class="secondary" id="zoomOut" aria-label="Alejar Gantt">−</button><output id="zoomLevel" aria-live="polite">100 %</output><button type="button" class="secondary" id="zoomIn" aria-label="Acercar Gantt">+</button><button type="button" class="secondary" id="zoomFit">Ajustar al ancho</button><button type="button" id="printGantt">Exportar Gantt PDF</button></div><div id="ganttContent"></div></section><section id="management" aria-label="Resumen gerencial" hidden><div id="managementContent"></div><div id="managementActions" hidden><div class="field"><label for="managementNote">Nota para gerencia</label><textarea id="managementNote" maxlength="800" placeholder="Logro, motivo de atraso o decisión solicitada"></textarea></div><button type="button" id="printManagement">Exportar resumen PDF</button></div></section><section id="printSummary" hidden></section></main>
+<div class="views" role="group" aria-label="Vista de tareas"><button type="button" id="showBoard" aria-pressed="true">Tablero</button><button type="button" id="showGantt" class="secondary" aria-pressed="false">Gantt</button><button type="button" id="showManagement" class="secondary" aria-pressed="false">Resumen gerencial</button></div><div id="board" class="board"></div><section id="gantt" aria-label="Cronograma Gantt" hidden><h2>Cronograma Gantt</h2><div class="gantt-tools" role="group" aria-label="Zoom del Gantt"><button type="button" class="secondary" id="zoomOut" aria-label="Alejar Gantt">−</button><output id="zoomLevel" aria-live="polite">100 %</output><button type="button" class="secondary" id="zoomIn" aria-label="Acercar Gantt">+</button><button type="button" class="secondary" id="zoomFit">Ajustar al ancho</button><button type="button" id="printGantt">Exportar Gantt PDF</button></div><label class="gantt-position" for="ganttPosition">Desplazar fechas<input id="ganttPosition" type="range" min="0" max="0" value="0" step="1" aria-controls="ganttContent" disabled></label><div id="ganttContent"></div></section><section id="management" aria-label="Resumen gerencial" hidden><div id="managementContent"></div><div id="managementActions" hidden><div class="field"><label for="managementNote">Nota para gerencia</label><textarea id="managementNote" maxlength="800" placeholder="Logro, motivo de atraso o decisión solicitada"></textarea></div><button type="button" id="printManagement">Exportar resumen PDF</button></div></section><section id="printSummary" hidden></section></main>
 <dialog id="shareEditor" class="dialog" aria-labelledby="shareTitle"><form id="shareForm"><h2 id="shareTitle">Compartir proyecto</h2><div class="field"><label for="shareProjectId">Proyecto</label><select id="shareProjectId" required></select></div><div class="foot"><button type="button" id="cancelShare" class="secondary">Cancelar</button><button type="submit">Compartir</button></div></form></dialog>
 <dialog id="deleteProjectEditor" class="dialog" aria-labelledby="deleteProjectTitle"><form id="deleteProjectForm"><h2 id="deleteProjectTitle">Eliminar proyecto</h2><div class="field"><label for="deleteProjectId">Proyecto</label><select id="deleteProjectId" required></select></div><p id="deleteProjectImpact" role="status"></p><div class="foot"><button type="button" id="cancelDeleteProject" class="secondary">Cancelar</button><button type="submit" id="confirmDeleteProject" class="danger">Eliminar definitivamente</button></div></form></dialog>
 <dialog id="projectEditor" class="dialog" aria-labelledby="projectTitle"><form id="projectForm"><h2 id="projectTitle">Nuevo proyecto</h2><p id="projectHelp" hidden></p><div class="field"><label for="projectName">Nombre del proyecto</label><input id="projectName" maxlength="100" required></div><div class="foot"><button type="button" id="cancelProject" class="secondary">Cancelar</button><button type="submit" id="saveProject">Crear proyecto</button></div></form></dialog>
@@ -241,6 +241,7 @@ function renderExecutive(tasks){
 const ganttZoomLevels=[.5,.65,.8,1,1.5,2,3,4,6,8];
 const ganttFitIndex=ganttZoomLevels.indexOf(1);
 let ganttZoomIndex=ganttFitIndex;
+let ganttFitToWidth=false;
 const dayMs=86400000;
 const dateFormat=new Intl.DateTimeFormat("es-BO",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
 function calendarDay(value){
@@ -303,7 +304,18 @@ function dependencyText(task){
  const names=links.map(id=>tasks.find(previous=>String(previous.id)===id)?.title||id);
  return "Predecesoras · "+names.join(", ");
 }
+function ganttScroller(){
+ return $("ganttContent").querySelector(".gantt-scroll");
+}
+function syncGanttPosition(scroll=ganttScroller()){
+ const slider=$("ganttPosition");
+ const max=scroll?Math.max(0,scroll.scrollWidth-scroll.clientWidth):0;
+ slider.max=max;
+ slider.value=Math.min(max,Math.round(scroll?.scrollLeft||0));
+ slider.disabled=max===0;
+}
 function renderGantt(visibleTasks,gantt=$("ganttContent"),printing=false){
+ const previous=printing?0:ganttScroller()?.scrollLeft||0;
  gantt.replaceChildren();
  const zoom=printing?1:ganttZoomLevels[ganttZoomIndex];
  const scheduled=[],undated=[];
@@ -319,6 +331,7 @@ function renderGantt(visibleTasks,gantt=$("ganttContent"),printing=false){
   $("zoomOut").disabled=!scheduled.length||ganttZoomIndex===0;
   $("zoomIn").disabled=!scheduled.length||ganttZoomIndex===ganttZoomLevels.length-1;
   $("zoomFit").disabled=!scheduled.length;
+  syncGanttPosition(null);
  }
  if(!visibleTasks.length){
   gantt.append(node("p","","No hay tareas para mostrar."));
@@ -337,7 +350,9 @@ function renderGantt(visibleTasks,gantt=$("ganttContent"),printing=false){
   const days=Math.max(7,last-first+1);
   const baseWidth=gantt.clientWidth||window.innerWidth;
   const labelWidth=Math.min(220,Math.max(110,window.innerWidth*.24));
-  const maxLabels=printing?11:Math.max(2,Math.floor((baseWidth-labelWidth)*zoom/52));
+  const available=Math.max(0,baseWidth-labelWidth-2);
+  const timelineWidth=ganttFitToWidth?available:Math.max(available,days*22)*zoom;
+  const maxLabels=printing?11:Math.max(2,Math.floor(timelineWidth/52));
   const interval=Math.max(1,Math.ceil(days/maxLabels));
   const percentage=day=>100*day/days+"%";
   const scroll=node("div","gantt-scroll");
@@ -345,7 +360,7 @@ function renderGantt(visibleTasks,gantt=$("ganttContent"),printing=false){
   scroll.setAttribute("aria-label","Escala de fechas del cronograma");
   const grid=node("div","gantt-grid");
   if(!printing){
-   if(zoom!==1)grid.style.width="calc(var(--gantt-label) + (100% - var(--gantt-label)) * "+zoom+")";
+   if(!ganttFitToWidth)grid.style.width="calc(var(--gantt-label) + "+timelineWidth+"px)";
    grid.classList.toggle("compact",zoom<1);
    grid.classList.toggle("very-compact",zoom<=.65);
   }
@@ -385,6 +400,11 @@ function renderGantt(visibleTasks,gantt=$("ganttContent"),printing=false){
    grid.append(row);
   }
   gantt.append(scroll);
+  if(!printing){
+   scroll.scrollLeft=previous;
+   scroll.addEventListener("scroll",()=>syncGanttPosition(scroll),{passive:true});
+   syncGanttPosition(scroll);
+  }
  }
  if(undated.length){
   const section=node("section","gantt-undated");
@@ -842,18 +862,25 @@ $("printGantt").onclick=()=>{
  renderGantt(filterTasks(projectTasks()),chart,true);
  printReport(paper,page);
 };
-function setGanttZoom(index){
- const oldScroll=$("ganttContent").querySelector(".gantt-scroll");
- const oldRange=oldScroll.scrollWidth-oldScroll.clientWidth;
+function setGanttZoom(index,fit=false){
+ const oldScroll=ganttScroller();
+ const oldRange=oldScroll?oldScroll.scrollWidth-oldScroll.clientWidth:0;
  const position=oldRange>0?oldScroll.scrollLeft/oldRange:0;
  ganttZoomIndex=index;
+ ganttFitToWidth=fit;
  render();
- const scroll=$("ganttContent").querySelector(".gantt-scroll");
- scroll.scrollLeft=index<=ganttFitIndex?0:position*Math.max(0,scroll.scrollWidth-scroll.clientWidth);
+ const scroll=ganttScroller();
+ if(scroll)scroll.scrollLeft=fit?0:position*Math.max(0,scroll.scrollWidth-scroll.clientWidth);
+ syncGanttPosition(scroll);
 }
+$("ganttPosition").oninput=()=>{
+ const scroll=ganttScroller();
+ if(scroll)scroll.scrollLeft=$("ganttPosition").valueAsNumber;
+};
+new ResizeObserver(()=>syncGanttPosition()).observe($("ganttContent"));
 $("zoomOut").onclick=()=>setGanttZoom(ganttZoomIndex-1);
 $("zoomIn").onclick=()=>setGanttZoom(ganttZoomIndex+1);
-$("zoomFit").onclick=()=>setGanttZoom(ganttFitIndex);
+$("zoomFit").onclick=()=>setGanttZoom(ganttFitIndex,true);
 $("shareHtml").onclick=()=>{
  if(!projects.length){alert("Crea un proyecto antes de compartir el tablero.");return}
  fillSelect("shareProjectId",[["","Selecciona un proyecto"],...projects.map(({id,name})=>[id,name])]);
