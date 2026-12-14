@@ -24,6 +24,8 @@
 .views{display:flex;gap:8px;margin-bottom:16px}
 .board[hidden],#gantt[hidden]{display:none}
 .gantt-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
+#ganttContent .gantt-scroll{max-height:clamp(240px,calc(100dvh - 180px),900px);overflow:auto}
+#ganttContent .gantt-head{position:sticky;top:0;z-index:3;background:var(--panel);box-shadow:0 1px 0 var(--border)}
 .gantt-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .gantt-position{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 12px;color:var(--muted)}.gantt-position input{width:min(360px,100%);padding:0;accent-color:var(--accent,#ffc18a)}.gantt-tools button:disabled{opacity:.5;cursor:default;filter:none}
 .gantt-tools output{min-width:48px;text-align:center;font-size:13px;color:var(--muted)}
@@ -315,7 +317,9 @@ function syncGanttPosition(scroll=ganttScroller()){
  slider.disabled=max===0;
 }
 function renderGantt(visibleTasks,gantt=$("ganttContent"),printing=false){
- const previous=printing?0:ganttScroller()?.scrollLeft||0;
+ const previous=printing?null:ganttScroller();
+ const previousLeft=previous?.scrollLeft||0;
+ const previousTop=previous?.scrollTop||0;
  gantt.replaceChildren();
  const zoom=printing?1:ganttZoomLevels[ganttZoomIndex];
  const scheduled=[],undated=[];
@@ -401,7 +405,8 @@ function renderGantt(visibleTasks,gantt=$("ganttContent"),printing=false){
   }
   gantt.append(scroll);
   if(!printing){
-   scroll.scrollLeft=previous;
+   scroll.scrollLeft=previousLeft;
+   scroll.scrollTop=previousTop;
    scroll.addEventListener("scroll",()=>syncGanttPosition(scroll),{passive:true});
    syncGanttPosition(scroll);
   }
