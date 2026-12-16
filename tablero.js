@@ -1,6 +1,7 @@
 import { firebaseConfig, loginAliases, loginDomain } from './firebase-config.js';
 import { readBackup } from './board-data.js';
 import { legacyBoard, cloudTask } from './legacy-sync.js';
+import { connectProjectWorkspace } from './project-workspace.js';
 
 const $ = id => document.getElementById(id);
 const login = $('login');
@@ -18,9 +19,9 @@ async function start() {
   }
   status('Conectando…');
   const sdk = 'https://www.gstatic.com/firebasejs/11.10.0';
-  const [{ initializeApp }, { getAuth, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, onAuthStateChanged, signOut },
-    { getFirestore, collection, doc, onSnapshot, query, where, getDoc, runTransaction, serverTimestamp }] =
+  const [{ initializeApp }, { getAuth, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, onAuthStateChanged, signOut }, firestore] =
     await Promise.all([import(sdk + '/firebase-app.js'), import(sdk + '/firebase-auth.js'), import(sdk + '/firebase-firestore.js')]);
+  const { getFirestore, collection, doc, onSnapshot, query, where, getDoc, runTransaction, serverTimestamp } = firestore;
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
   const db = getFirestore(app);
@@ -28,6 +29,7 @@ async function start() {
 
   let session = 0;
   let subscriptions = [];
+  let disconnectProjects;
   let people = new Map();
   let activities = new Map();
   let remoteProjects = new Map();
@@ -226,6 +228,8 @@ async function start() {
   };
 
   onAuthStateChanged(auth, async user => {
+    disconnectProjects?.();
+    disconnectProjects = null;
     const version = ++session;
     subscriptions.forEach(stop => stop());
     subscriptions = [];
@@ -259,6 +263,7 @@ async function start() {
       const admin = role === 'admin';
       administrator = admin;
       profileName = member.data()?.username ?? '';
+      if (profileName) disconnectProjects = connectProjectWorkspace({db,user,username:profileName,api:firestore});
       status('Sesión activa.');
       frame.hidden = false;
       frame.src = './gestion.html?v=7';

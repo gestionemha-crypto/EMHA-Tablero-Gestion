@@ -29,3 +29,10 @@ body:has(#legacy-board:not([hidden])) header h1,
 body:has(#legacy-board:not([hidden])) #status:not([data-error="true"]){display:none}
 #import-dialog{max-width:min(580px,95vw);border:1px solid #38659a;border-radius:12px;color:#172b45}
 #import-dialog form{display:flex;justify-content:flex-end}
+#my-projects{width:min(760px,95vw);max-height:90dvh;border:1px solid #38659a;border-radius:12px;color:#172b45;padding:20px}
+#my-projects::backdrop{background:#081d33a6}
+#my-projects .project-close{float:right}
+#project-work{margin-top:15px}
+#project-tasks{padding:0;list-style:none}
+#project-tasks li{margin-bottom:6px}
+#project-tasks button{text-align:left;background:#e8f2ff;color:#0d315f}
