@@ -1,7 +1,7 @@
 import { firebaseConfig, loginAliases, loginDomain } from './firebase-config.js';
 import { readBackup } from './board-data.js';
 import { legacyBoard, cloudTask } from './legacy-sync.js';
-import { connectProjectWorkspace } from './project-workspace.js';
+import { connectProjectWorkspace } from './project-workspace.js?v=9';
 
 const $ = id => document.getElementById(id);
 const login = $('login');
@@ -93,7 +93,7 @@ async function start() {
         const proposed = cloudTask(task, projectNames, before.knownPeople, existing, old);
         if (!admin && task.progress === old.progress && task.status === old.status &&
           fingerprint(task.progressNotes) === fingerprint(old.progressNotes)) continue;
-        const values = admin ? {...proposed, boardOrder:position} :
+        const values = admin ? {...proposed, projectAccessId:proposed.project?projectKey(proposed.project):'', boardOrder:position} :
           {progress:proposed.progress, status:proposed.status, note:proposed.note, progressNotes:proposed.progressNotes};
         writes.push({collection:'activities', key, existing, values:{...values,...meta()}});
       }
@@ -105,10 +105,13 @@ async function start() {
         const remaining = new Map(before.projects);
         for (const project of message.projects) {
           const existing = before.projects.get(project.name);
+          const previousName = before.board.projectNames.get(project.id);
+          const previousProject = before.projects.get(previousName);
           remaining.delete(project.name);
           const managementNote = project.managementNote ?? '';
           if (!existing || (existing.managementNote ?? '') !== managementNote) {
-            writes.push({collection:'projects',key:projectKey(project.name),name:project.name,existing,values:{name:project.name,managementNote}});
+            writes.push({collection:'projects',key:projectKey(project.name),name:project.name,existing,
+              values:{name:project.name,managementNote,...(!existing&&previousProject?.participants?{participants:previousProject.participants}:{})}});
           }
         }
         for (const [name, existing] of remaining) writes.push({collection:'projects',key:projectKey(name),name,existing,remove:true});
@@ -147,7 +150,8 @@ async function start() {
     }
   });
   function sameRecord(previous, current, collectionName) {
-    if (collectionName === 'projects') return previous.name === current.name && (previous.managementNote ?? '') === (current.managementNote ?? '');
+    if (collectionName === 'projects') return previous.name === current.name && (previous.managementNote ?? '') === (current.managementNote ?? '')
+      && fingerprint(previous.participants ?? []) === fingerprint(current.participants ?? []);
     if (previous.updatedAt?.isEqual && current.updatedAt) return previous.updatedAt.isEqual(current.updatedAt);
     return fingerprint(previous) === fingerprint(current);
   }
@@ -202,7 +206,8 @@ async function start() {
       const writes = data.projects.map(name => [doc(db, 'projects', projectKey(name)), { name }]);
       for (const {id, owner, ...task} of data.items) {
         const match = [...people].find(([, name]) => name.toLocaleLowerCase('es') === owner.toLocaleLowerCase('es'));
-        writes.push([doc(db, 'activities', 'import-' + id), {...task, assigneeUid: match?.[0] ?? '', importedOwner: owner.slice(0, 120), ...meta()}]);
+        writes.push([doc(db, 'activities', 'import-' + id), {...task, projectAccessId:task.project?projectKey(task.project):'',
+          assigneeUid: match?.[0] ?? '', importedOwner: owner.slice(0, 120), ...meta()}]);
       }
       const added = await runTransaction(db, async transaction => {
         const snapshots = await Promise.all(writes.map(([ref]) => transaction.get(ref)));
@@ -263,7 +268,7 @@ async function start() {
       const admin = role === 'admin';
       administrator = admin;
       profileName = member.data()?.username ?? '';
-      if (profileName) disconnectProjects = connectProjectWorkspace({db,user,username:profileName,api:firestore});
+      if (profileName) disconnectProjects = connectProjectWorkspace({db,user,username:profileName,administrator:admin,api:firestore});
       status('Sesión activa.');
       frame.hidden = false;
       frame.src = './gestion.html?v=7';

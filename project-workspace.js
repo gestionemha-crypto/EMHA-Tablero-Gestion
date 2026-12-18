@@ -1,4 +1,4 @@
-export function connectProjectWorkspace({db, user, username, api}) {
+export function connectProjectWorkspace({db, user, username, administrator = false, api}) {
   const {collection, doc, query, where, onSnapshot, getDoc, setDoc, updateDoc, addDoc, arrayUnion, runTransaction, serverTimestamp} = api;
   const element = id => document.getElementById(id);
   const dialog = element('my-projects');
@@ -10,6 +10,9 @@ export function connectProjectWorkspace({db, user, username, api}) {
   const list = element('project-tasks');
   const message = element('project-status');
   const projects = collection(db, 'collaborativeProjects');
+  const boardProjects = collection(db, 'projects');
+  const activities = collection(db, 'activities');
+  const sources = { personal:new Map(), board:new Map() };
   let available = new Map();
   let stopTasks;
   let editing;
@@ -36,9 +39,11 @@ export function connectProjectWorkspace({db, user, username, api}) {
     list.replaceChildren();
     const project = available.get(picker.value);
     element('project-work').hidden = !project;
-    invite.hidden = project?.owner !== user.uid;
+    invite.hidden = !project || (project.kind === 'board' ? !administrator : project.owner !== user.uid);
     if (!project) return;
-    stopTasks = onSnapshot(collection(db, 'collaborativeProjects', picker.value, 'tasks'), snapshot => {
+    const taskSource = project.kind === 'board' ? query(activities,where('projectAccessId','==',project.id)) :
+      collection(db, 'collaborativeProjects', project.id, 'tasks');
+    stopTasks = onSnapshot(taskSource, snapshot => {
       list.replaceChildren();
       for (const record of snapshot.docs.sort((a,b) => a.data().title.localeCompare(b.data().title, 'es'))) {
         const data = record.data();
@@ -48,20 +53,27 @@ export function connectProjectWorkspace({db, user, username, api}) {
         button.textContent = data.title + ' · ' + data.progress + ' %';
         button.onclick = () => {
           editing = record;
-          for (const key of ['title','description','due','status','progress','note']) task.elements[key].value = data[key];
+          for (const key of ['title','description','due','status','progress','note']) task.elements[key].value = data[key] ?? '';
         };
         item.append(button);
         list.append(item);
       }
     }, () => notice('No se pudieron cargar las tareas del proyecto.'));
   }
-  const stopProjects = onSnapshot(query(projects, where('participants','array-contains',user.uid)), snapshot => {
+  function updateProjects(kind, snapshot) {
     const selected = picker.value;
-    available = new Map(snapshot.docs.map(record => [record.id,record.data()]));
-    picker.replaceChildren(new Option('Selecciona un proyecto',''), ...snapshot.docs.map(record => new Option(record.data().name,record.id)));
+    sources[kind] = new Map(snapshot.docs.map(record => [kind+':'+record.id,{...record.data(),id:record.id,kind}]));
+    available = new Map([...sources.board,...sources.personal]);
+    const choices = [...available].sort(([,a],[,b]) => a.name.localeCompare(b.name,'es'));
+    picker.replaceChildren(new Option(choices.length?'Selecciona un proyecto':'Todavía no tienes proyectos',''),
+      ...choices.map(([key,project]) => new Option(project.name + (project.kind==='board'?' · Tablero de gestión':''),key)));
     picker.value = available.has(selected) ? selected : '';
     if (picker.value !== selected || !picker.value) showProject();
-  }, () => notice('No se pudieron cargar tus proyectos.'));
+  }
+  const stopProjects = onSnapshot(query(projects, where('participants','array-contains',user.uid)),
+    snapshot=>updateProjects('personal',snapshot), () => notice('No se pudieron cargar tus proyectos.'));
+  const stopBoard = onSnapshot(administrator?boardProjects:query(boardProjects,where('participants','array-contains',user.uid)),
+    snapshot=>updateProjects('board',snapshot), () => notice('No se pudieron cargar los proyectos compartidos del tablero.'));
 
   const entry = doc(db,'projectDirectory',username);
   getDoc(entry).then(record => {
@@ -81,12 +93,13 @@ export function connectProjectWorkspace({db, user, username, api}) {
   invite.onsubmit = event => {
     event.preventDefault();
     submit(invite, async () => {
-      const projectId = picker.value;
+      const project = available.get(picker.value);
+      if(!project)throw new Error('Selecciona un proyecto.');
       const target = invite.elements.username.value.trim().toLowerCase();
       if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(target)) throw new Error('Escribe el nombre de usuario del tablero.');
       const member = await getDoc(doc(db,'projectDirectory',target));
       if (!member.exists()) throw new Error('Usuario no encontrado en el directorio del tablero.');
-      await updateDoc(doc(projects,projectId),{participants:arrayUnion(member.data().uid)});
+      await updateDoc(doc(project.kind==='board'?boardProjects:projects,project.id),{participants:arrayUnion(member.data().uid)});
       invite.reset();
       notice(target + ' ya tiene acceso. Verá el proyecto en Mis proyectos.');
     });
@@ -95,6 +108,8 @@ export function connectProjectWorkspace({db, user, username, api}) {
     event.preventDefault();
     submit(task, async () => {
       const projectId = picker.value;
+      const project = available.get(projectId);
+      if(!project)throw new Error('Selecciona un proyecto.');
       const previous = editing;
       const values = Object.fromEntries(new FormData(task));
       values.title = values.title.trim();
@@ -102,15 +117,27 @@ export function connectProjectWorkspace({db, user, username, api}) {
       values.progress = Number(values.progress);
       values.updatedBy = user.uid;
       values.updatedAt = serverTimestamp();
-      const target = collection(db,'collaborativeProjects',projectId,'tasks');
+      const target = project.kind==='board'?activities:collection(db,'collaborativeProjects',project.id,'tasks');
       if (previous) {
         const ref = doc(target,previous.id);
         await runTransaction(db,async transaction => {
           const current = await transaction.get(ref);
           if (!current.data()?.updatedAt?.isEqual(previous.data().updatedAt)) throw new Error('La tarea cambió. Ábrela de nuevo para editarla.');
+          if(project.kind==='board'){
+            const existing=current.data();
+            if(existing.start&&values.due&&values.due<existing.start)throw new Error('La fecha límite no puede ser anterior al inicio.');
+            if(values.note!==existing.note){
+              const notes=existing.progressNotes??(existing.note?[{text:existing.note,at:existing.updatedAt.toDate().toISOString()}]:[]);
+              values.progressNotes=(values.note?[...notes,{text:values.note,at:new Date().toISOString()}]:notes).slice(-50);
+            }
+          }
           transaction.update(ref,values);
         });
-      } else await addDoc(target,values);
+      } else {
+        if(project.kind==='board')Object.assign(values,{project:project.name,projectAccessId:project.id,assigneeUid:'',priority:'media',area:'administracion',
+          progressNotes:values.note?[{text:values.note,at:new Date().toISOString()}]:[]});
+        await addDoc(target,values);
+      }
       if (picker.value === projectId) newTask();
       notice('Tarea guardada.');
     });
@@ -122,6 +149,7 @@ export function connectProjectWorkspace({db, user, username, api}) {
   return () => {
     active = false;
     stopProjects();
+    stopBoard();
     stopTasks?.();
     if (dialog.open) dialog.close();
     opener.hidden = true;
